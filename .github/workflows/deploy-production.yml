@@ -13,6 +13,10 @@ concurrency:
   group: bannermatic-production
   cancel-in-progress: false
 
+env:
+  VPS_DEPLOY_HOST: ${{ secrets.VPS_DEPLOY_HOST }}
+  VPS_DEPLOY_KNOWN_HOSTS: ${{ secrets.VPS_DEPLOY_KNOWN_HOSTS }}
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -55,17 +59,21 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "${{ secrets.BANNERMATIC_SERVER_SSH_KEY }}" > ~/.ssh/bannermatic_server
           chmod 600 ~/.ssh/bannermatic_server
-          ssh-keyscan -p 2222 213.182.208.29 >> ~/.ssh/known_hosts
+          test -n "$VPS_DEPLOY_HOST" && test -n "$VPS_DEPLOY_KNOWN_HOSTS" || {
+            echo "VPS deploy host or pinned host keys are missing" >&2
+            exit 1
+          }
+          printf '%s\n' "$VPS_DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       - name: Backup current production
         run: |
-          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes root@213.182.208.29 \
+          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "root@$VPS_DEPLOY_HOST" \
             'set -e; test -d /var/www/bannermatic; rm -rf /var/www/bannermatic-backup-ci; cp -a /var/www/bannermatic /var/www/bannermatic-backup-ci'
 
       - name: Deploy static build
         run: |
-          rsync -az --delete -e "ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes" \
-            dist/ root@213.182.208.29:/var/www/bannermatic/
+          rsync -az --delete -e "ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            dist/ "root@$VPS_DEPLOY_HOST":/var/www/bannermatic/
 
       - name: Install canonical portfolio host
         run: |
@@ -107,13 +115,13 @@ jobs:
             return 301 https://bannermatic.online$request_uri;
           }
           NGINX
-          scp -i ~/.ssh/bannermatic_server -P 2222 -o IdentitiesOnly=yes /tmp/bannermatic.online.conf root@213.182.208.29:/etc/nginx/conf.d/bannermatic.online.conf
-          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes root@213.182.208.29 \
+          scp -i ~/.ssh/bannermatic_server -P 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes /tmp/bannermatic.online.conf "root@$VPS_DEPLOY_HOST":/etc/nginx/conf.d/bannermatic.online.conf
+          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "root@$VPS_DEPLOY_HOST" \
             'rm -f /etc/nginx/sites-enabled/bannermatic-new-domains; nginx -t; systemctl reload nginx'
 
       - name: Verify production
         run: |
-          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes root@213.182.208.29 'nginx -t'
+          ssh -i ~/.ssh/bannermatic_server -p 2222 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "root@$VPS_DEPLOY_HOST" 'nginx -t'
           curl -fsSI --max-time 30 https://bannermatic.online/
           curl -fsS --max-time 30 https://bannermatic.online/ | grep -q '<div id="root"></div>'
           echo 'BANNERMATIC_PRODUCTION_OK'
