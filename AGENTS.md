@@ -25,3 +25,7 @@ Do not change unrelated cases, components, layout, or architecture.
 A production task is complete only after the production workflow finishes with `completed / success`.
 
 For video assets, the Video asset gate in `docs/CASE_WORKFLOW.md` is mandatory: use the original source, measure source/output technical properties, visually validate quality, and never report unmeasured technical values.
+
+## VPS migration handoff
+
+For this repository’s VPS migration and recovery, read the [private VPS recovery journal](https://github.com/mike-sabadash/ghostriff-deploy/issues/6) before changing deployment settings. Check the latest entry for ownership, approved scope, and verification results. Coordinate shared infrastructure changes in the journal and record the PR, checks, and outstanding work after each stage.
